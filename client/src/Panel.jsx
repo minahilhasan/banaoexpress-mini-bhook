@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
+import ProofImage from "./ProofImage.jsx";
 
 const KEY = "ff_token";
-const STATUSES = ["pending", "confirmed", "completed", "cancelled"];
+const LABEL = { awaiting_payment: "Awaiting payment", proof_submitted: "To verify", confirmed: "Confirmed", rejected: "Rejected", completed: "Completed", cancelled: "Cancelled" };
 const fmt = (iso) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
 async function call(url, { method = "GET", body } = {}) {
@@ -67,6 +68,7 @@ function Login({ onLogin }) {
     const f = Object.fromEntries(new FormData(e.target));
     try {
       const r = await call("/api/auth/login", { method: "POST", body: f });
+      if (r.user.role === "customer") throw new Error("This is a customer account. Customers sign in under My bookings.");
       sessionStorage.setItem(KEY, r.token); onLogin(r.user);
     } catch (err) { setError(err.message); }
   }
@@ -90,32 +92,95 @@ function Overview() {
   const [s, , error] = useLoad("/api/admin/stats");
   if (!s) return <p className="muted">{error || "Loading…"}</p>;
   const cards = [["Restaurants", `${s.live} live of ${s.restaurants}`], ["Menu items", s.menuItems], ["Managers", s.managers],
-    ["Bookings", s.bookings], ["Upcoming", s.upcoming], ["Awaiting confirmation", s.pending], ["Deposits on confirmed (demo)", `Rs ${s.depositsHeld}`]];
+    ["Bookings", s.bookings], ["Upcoming", s.upcoming], ["Payments to verify", s.pending], ["Customers", s.customers], ["Confirmed deposits", `Rs ${s.depositsHeld}`]];
   return <div className="stats">{cards.map(([k, v]) => <div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div>;
+}
+
+function Modal({ title, onClose, children }) {
+  useEffect(() => {
+    const k = (e) => e.key === "Escape" && onClose();
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <div className="modal" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="sheethead"><h3>{title}</h3><button className="ghost" onClick={onClose} aria-label="Close">✕</button></div>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 function Bookings({ admin }) {
   const [rows, load, error] = useLoad("/api/panel/reservations");
   const [filter, setFilter] = useState("all");
   const [err, setErr] = useState("");
+  const [viewing, setViewing] = useState(null);
+  useEffect(() => {
+    const t = setInterval(() => !document.hidden && load(), 20000);
+    return () => clearInterval(t);
+  }, [load]);
   if (!rows) return <p className="muted">{error || "Loading…"}</p>;
+
   const shown = rows.filter((b) => filter === "all" || b.status === filter);
-  const set = (code, status) => call(`/api/panel/reservations/${code}`, { method: "PATCH", body: { status } }).then(load).catch((e) => setErr(e.message));
+  const toVerify = rows.filter((b) => b.status === "proof_submitted").length;
+  const set = (code, status, reason) =>
+    call(`/api/panel/reservations/${code}`, { method: "PATCH", body: { status, reason } }).then(() => { setErr(""); load(); }).catch((e) => setErr(e.message));
+  const reject = (b) => {
+    const reason = prompt("Why is this payment not accepted? The customer will see this (optional).");
+    if (reason !== null) set(b.code, "rejected", reason);
+  };
+  const cancel = (b) => confirm(`Cancel the booking for ${b.name}?`) && set(b.code, "cancelled");
+
   return (
     <>
-      <div className="budgets">{["all", ...STATUSES].map((s) => <button key={s} className="chip" aria-pressed={filter === s} onClick={() => setFilter(s)}>{s}</button>)}</div>
-      {err && <p className="error">{err}</p>}
+      <div className="budgets">
+        {["all", ...Object.keys(LABEL)].map((s) => (
+          <button key={s} className="chip" aria-pressed={filter === s} onClick={() => setFilter(s)}>
+            {s === "all" ? "All" : LABEL[s]}{s === "proof_submitted" && toVerify > 0 && <b className="dot">{toVerify}</b>}
+          </button>
+        ))}
+      </div>
+      {err && <p className="error" role="alert">{err}</p>}
       {shown.length === 0 ? <p className="muted">No bookings here yet.</p> : (
         <div className="tablewrap"><table>
-          <thead><tr><th>When</th>{admin && <th>Restaurant</th>}<th>Guest</th><th>Party</th><th>Code</th><th>Status</th></tr></thead>
+          <thead><tr><th>When</th>{admin && <th>Restaurant</th>}<th>Guest</th><th>Party</th><th>Code</th><th>Payment</th><th>Status</th></tr></thead>
           <tbody>{shown.map((b) => (
             <tr key={b.code}>
               <td data-label="When">{fmt(b.time)}</td>{admin && <td data-label="Restaurant">{b.restaurant}</td>}
-              <td data-label="Guest">{b.name}<br /><a href={`tel:${b.phone}`}>{b.phone}</a></td><td data-label="Party">{b.guests}</td><td data-label="Code"><code>{b.code}</code></td>
-              <td data-label="Status"><select value={b.status} aria-label={`Status for ${b.code}`} onChange={(e) => set(b.code, e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
+              <td data-label="Guest">{b.name}<br /><a href={`tel:${b.phone}`}>{b.phone}</a></td>
+              <td data-label="Party">{b.guests}</td><td data-label="Code"><code>{b.code}</code></td>
+              <td data-label="Payment">{b.hasProof
+                ? <button className="chip" onClick={() => setViewing(b)}>View screenshot</button>
+                : <span className="muted">None yet</span>}</td>
+              <td data-label="Status">
+                <span className={`badge ${b.status}`}>{LABEL[b.status]}</span>
+                {b.status === "rejected" && b.rejectReason && <p className="muted small">{b.rejectReason}</p>}
+                <div className="actions">
+                  {b.status === "proof_submitted" && <>
+                    <button onClick={() => set(b.code, "confirmed")}>Confirm payment</button>
+                    <button className="ghost" onClick={() => reject(b)}>Reject</button>
+                  </>}
+                  {b.status === "confirmed" && <button onClick={() => set(b.code, "completed")}>Mark completed</button>}
+                  {["awaiting_payment", "rejected", "confirmed"].includes(b.status) && <button className="ghost" onClick={() => cancel(b)}>Cancel</button>}
+                </div>
+              </td>
             </tr>))}
           </tbody>
         </table></div>
+      )}
+      {viewing && (
+        <Modal title={`Payment from ${viewing.name}`} onClose={() => setViewing(null)}>
+          <ProofImage url={`/api/panel/reservations/${viewing.code}/proof`} tokenKey={KEY} version={viewing.proofAt} />
+          <p className="muted">Uploaded {fmt(viewing.proofAt)}. Check the amount (Rs {viewing.deposit}) and sender in your own account before confirming. Screenshots can be faked.</p>
+          {viewing.status === "proof_submitted" && (
+            <div className="actions">
+              <button onClick={() => { set(viewing.code, "confirmed"); setViewing(null); }}>Confirm payment</button>
+              <button className="ghost" onClick={() => { const b = viewing; setViewing(null); reject(b); }}>Reject</button>
+            </div>
+          )}
+        </Modal>
       )}
     </>
   );
@@ -130,7 +195,7 @@ function MenuRow({ item, onSave, onDelete }) {
       <input value={f.name} onChange={on("name")} aria-label="Item name" />
       <input value={f.category} onChange={on("category")} aria-label="Category" />
       <input value={f.price} onChange={on("price")} type="number" min="1" aria-label="Price in rupees" />
-            <button className="icon-btn" disabled={!dirty} title="Save changes" aria-label={`Save ${item.name}`}
+      <button className="icon-btn" disabled={!dirty} title="Save changes" aria-label={`Save ${item.name}`}
         onClick={() => onSave({ ...f, price: Number(f.price) })}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M5 12.5l4.5 4.5L19 7.5" />
@@ -183,7 +248,7 @@ function RestaurantForm({ id, admin }) {
   if (!cur) return <p className="muted">{error || "Loading…"}</p>;
   async function save(e) {
     e.preventDefault(); const f = new FormData(e.target);
-    const body = { name: f.get("name"), area: f.get("area"), lat: Number(f.get("lat")), lng: Number(f.get("lng")) };
+    const body = { name: f.get("name"), area: f.get("area"), lat: Number(f.get("lat")), lng: Number(f.get("lng")), paymentInfo: f.get("paymentInfo") };
     if (admin) { body.rating = f.get("rating") === "" ? null : Number(f.get("rating")); body.hidden = f.get("hidden") === "on"; }
     try { setSaved(await call(`/api/panel/restaurants/${id}`, { method: "PATCH", body })); setMsg("Saved."); } catch (err) { setMsg(err.message); }
   }
@@ -198,6 +263,10 @@ function RestaurantForm({ id, admin }) {
           <label>Longitude<input name="lng" type="number" step="any" defaultValue={cur.lng} required /></label>
         </div>
         <p className="muted">Tip: right-click your restaurant in Google Maps and click the coordinates to copy them.</p>
+        <label>Payment details for deposits (shown to customers who book)
+          <textarea name="paymentInfo" rows="3" maxLength="300" defaultValue={cur.paymentInfo ?? ""} placeholder="e.g. Easypaisa 0300-1234567, account title: Your Restaurant" />
+        </label>
+        <p className="muted">Customers send the deposit here and upload a screenshot. Leave empty to stop online reservations.</p>
         {admin && <>
           <label>Rating (0 to 5, leave empty if unrated)<input name="rating" type="number" step="0.1" min="0" max="5" defaultValue={cur.rating ?? ""} /></label>
           <label className="check"><input name="hidden" type="checkbox" defaultChecked={cur.hidden} /> Hidden from the public site</label>
