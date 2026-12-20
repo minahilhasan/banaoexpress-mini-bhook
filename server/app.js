@@ -1,10 +1,11 @@
 import express from "express";
 import crypto, { randomUUID } from "node:crypto";
-import { q, one, ready, secret, hash, verify } from "./db.js";
+import { q, one, ready, secret, hash, verify, transaction } from "./db.js";
 
 const DEPOSIT = 200; // PKR, credited against the bill
 const MAX_IMAGE = "4mb"; // Vercel rejects request bodies over 4.5 MB
 const OPEN = ["awaiting_payment", "proof_submitted", "rejected"];
+const BOOKING_LEAD_MS = 5 * 60e3;
 
 const app = express();
 app.set("trust proxy", 1);
@@ -128,7 +129,19 @@ const RES = `SELECT b.code, b.restaurant_id AS "restaurantId", b.name, b.phone, 
     r.name AS restaurant, r.area, r.lat, r.lng, r.payment_info AS "paymentInfo"
   FROM reservations b LEFT JOIN restaurants r ON r.id = b.restaurant_id`;
 
-const forCustomer = (rows, userId) => Promise.all(rows.map(async ({ lat, lng, ...b }) => ({
+const withItems = async (rows) => {
+  if (!rows.length) return rows;
+  const items = await q(`SELECT code, item_id AS "itemId", name, price, qty FROM reservation_items WHERE code = ANY($1::text[]) ORDER BY id`,
+    [rows.map((b) => b.code)]);
+  const by = new Map();
+  for (const { code, ...rest } of items) by.set(code, [...(by.get(code) ?? []), rest]);
+  return rows.map((b) => {
+    const list = by.get(b.code) ?? [];
+    return { ...b, items: list, orderTotal: list.reduce((n, i) => n + i.price * i.qty, 0) };
+  });
+};
+
+const forCustomer = async (rows, userId) => Promise.all((await withItems(rows)).map(async ({ lat, lng, ...b }) => ({
   ...b, restaurant: b.restaurant ?? "(removed)", mapUrl: lat == null ? null : mapUrl({ lat, lng }), paymentInfo: b.paymentInfo ?? "",
   rateable: b.status === "completed" && b.restaurantId
     ? await q(`SELECT m.id, m.name, m.category, COALESCE(x.stars, 0)::int AS stars FROM menu_items m
@@ -147,16 +160,34 @@ app.get("/api/account/me", customer, (req, res) => res.json({ user: pub(req.user
 app.post("/api/reservations", customer, async (req, res) => {
   const { restaurantId, phone, time, guests } = req.body ?? {};
   const id = rid(restaurantId), when = new Date(time);
-  if (!id || !/^\+?\d{10,13}$/.test(phone ?? "") || !(when > new Date()) || !Number.isInteger(guests) || guests < 1 || guests > 20)
-    return bad(res, "Check your phone number, a future time and guests (1-20).");
+  if (!id || !/^\+?\d{10,13}$/.test(phone ?? "") || Number.isNaN(when.getTime()) || !Number.isInteger(guests) || guests < 1 || guests > 20)
+    return bad(res, "Check your phone number, the date and time, and guests (1-20).");
+  // One minute of grace, because the person may have opened the form a little earlier.
+  if (when.getTime() < Date.now() + BOOKING_LEAD_MS - 60e3) return bad(res, "Please choose a time at least 5 minutes from now.");
+
+  const raw = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (raw.length > 30) return bad(res, "Too many dishes in one order.");
+  const want = new Map();
+  for (const x of raw) {
+    if (typeof x?.itemId !== "string" || !Number.isInteger(x.qty) || x.qty < 1 || x.qty > 20) return bad(res, "Check the dishes in your order.");
+    want.set(x.itemId, (want.get(x.itemId) ?? 0) + x.qty);
+  }
+  if ([...want.values()].some((n) => n > 20)) return bad(res, "You can order at most 20 of one dish.");
+
   const r = await one(`SELECT payment_info AS "paymentInfo" FROM restaurants WHERE id = $1 AND NOT hidden`, [id]);
-  if (!r) return bad(res, "Check your phone number, a future time and guests (1-20).");
+  if (!r) return bad(res, "Restaurant not found.", 404);
   if (!r.paymentInfo) return bad(res, "This restaurant is not taking reservations yet.");
+  const dishes = want.size ? await q(`SELECT id, name, price FROM menu_items WHERE restaurant_id = $1 AND id = ANY($2::text[])`, [id, [...want.keys()]]) : [];
+  if (dishes.length !== want.size) return bad(res, "One of those dishes is no longer on the menu. Please refresh the page.");
   const open = await one(`SELECT count(*)::int AS n FROM reservations WHERE user_id = $1 AND status = 'awaiting_payment'`, [req.user.id]);
   if (open.n >= 3) return bad(res, "Please pay for your open bookings first, or cancel them.");
+
   const code = randomUUID().slice(0, 8).toUpperCase();
-  await q(`INSERT INTO reservations(code, restaurant_id, user_id, name, phone, time, guests, deposit, status)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,'awaiting_payment')`, [code, id, req.user.id, req.user.name, phone, when.toISOString(), guests, DEPOSIT]);
+  await transaction(async (t) => {
+    await t(`INSERT INTO reservations(code, restaurant_id, user_id, name, phone, time, guests, deposit, status)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,'awaiting_payment')`, [code, id, req.user.id, req.user.name, phone, when.toISOString(), guests, DEPOSIT]);
+    for (const d of dishes) await t(`INSERT INTO reservation_items(code, item_id, name, price, qty) VALUES($1,$2,$3,$4,$5)`, [code, d.id, d.name, d.price, want.get(d.id)]);
+  });
   res.status(201).json(await oneForCustomer(code, req.user));
 });
 
@@ -268,7 +299,7 @@ app.delete("/api/panel/restaurants/:id/menu/:itemId", panel, owned, async (req, 
 
 app.get("/api/panel/reservations", panel, async (req, res) => {
   const only = req.user.role === "admin" ? null : req.user.restaurantId;
-  const rows = await q(`${RES} WHERE ($1::int IS NULL OR b.restaurant_id = $1) ORDER BY b.time`, [only]);
+  const rows = await withItems(await q(`${RES} WHERE ($1::int IS NULL OR b.restaurant_id = $1) ORDER BY b.time`, [only]));
   res.json(rows.map(({ lat, lng, paymentInfo, ...b }) => ({ ...b, restaurant: b.restaurant ?? "(removed)" })));
 });
 const theirs = async (req, res, next) => {

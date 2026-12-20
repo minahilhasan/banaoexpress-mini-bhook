@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import ProofImage from "./ProofImage.jsx";
+import { BackButton } from "./nav.jsx";
 
 export const CKEY = "ff_customer_token";
 const get = () => { try { return sessionStorage.getItem(CKEY); } catch { return null; } };
@@ -106,6 +107,17 @@ export function PaymentBox({ b, onChange }) {
     </div>
   );
 }
+export function OrderList({ b }) {
+  if (!b.items?.length) return null;
+  const left = Math.max(0, b.orderTotal - b.deposit);
+  return (
+    <div className="order">
+      <h4>Your pre-order</h4>
+      <ul>{b.items.map((i) => <li key={i.itemId}><span>{i.qty} × {i.name}</span><span>Rs {i.price * i.qty}</span></li>)}</ul>
+      <p className="muted">Food total Rs {b.orderTotal}. Your Rs {b.deposit} deposit comes off it, leaving Rs {left} to pay at the restaurant.</p>
+    </div>
+  );
+}
 
 function Stars({ value, onRate, name }) {
   return (
@@ -133,7 +145,7 @@ function BookingCard({ b, reload }) {
         <span className={`badge ${b.status}`}>{LABELS[b.status]}</span>
       </div>
       <p>{fmt(b.time)} · {b.guests} {b.guests === 1 ? "guest" : "guests"} · code <code>{b.code}</code></p>
-
+      {b.status !== "cancelled" && <OrderList b={b} />}
       {b.status === "awaiting_payment" && <PaymentBox b={b} onChange={reload} />}
       {b.status === "rejected" && <>
         <p className="error">Payment not accepted{b.rejectReason ? `: ${b.rejectReason}` : "."} Please upload a new screenshot.</p>
@@ -185,7 +197,7 @@ export default function Account() {
   return (
     <div className="panel">
       <div className="bar">
-        <span className="brand">Bhook! <small>My bookings</small></span>
+        <span className="left"><BackButton /><span className="brand">Bhook! <small>My bookings</small></span></span>
         <span className="muted">{user.name} · <button className="link" onClick={signOut}>Sign out</button> · <a href="#/">Find food</a></span>
       </div>
       <h2>My bookings</h2>

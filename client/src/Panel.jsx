@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import ProofImage from "./ProofImage.jsx";
+import { BackButton, go } from "./nav.jsx";
 
 const KEY = "ff_token";
 const LABEL = { awaiting_payment: "Awaiting payment", proof_submitted: "To verify", confirmed: "Confirmed", rejected: "Rejected", completed: "Completed", cancelled: "Cancelled" };
@@ -25,10 +26,9 @@ function useLoad(url) {
   return [data, load, error];
 }
 
-export default function Panel() {
+export default function Panel({ route }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState("");
 
   useEffect(() => {
     if (!sessionStorage.getItem(KEY)) return setReady(true);
@@ -40,16 +40,16 @@ export default function Panel() {
 
   const admin = user.role === "admin";
   const tabs = admin ? ["Overview", "Restaurants", "Managers", "Bookings", "Account"] : ["Bookings", "Menu", "Details", "Account"];
-  const current = tabs.includes(tab) ? tab : tabs[0];
+  const current = tabs.find((t) => t.toLowerCase() === route?.parts[1]) ?? tabs[0];
   const logout = () => { sessionStorage.removeItem(KEY); setUser(null); };
 
   return (
     <div className="panel">
       <div className="bar">
-        <span className="brand">Bhook! <small>{admin ? "Admin" : "Restaurant"}</small></span>
+        <span className="left"><BackButton /><span className="brand">Bhook! <small>{admin ? "Admin" : "Restaurant"}</small></span></span>
         <span className="muted">{user.email} · <button className="link" onClick={logout}>Sign out</button> · <a href="#/">View site</a></span>
       </div>
-      <nav role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={t === current} onClick={() => setTab(t)}>{t}</button>)}</nav>
+      <nav role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={t === current} onClick={() => go("#/panel/" + t.toLowerCase())}>{t}</button>)}</nav>
       {current === "Overview" && <Overview />}
       {current === "Restaurants" && <Restaurants />}
       {current === "Managers" && <Managers />}
@@ -145,12 +145,15 @@ function Bookings({ admin }) {
       {err && <p className="error" role="alert">{err}</p>}
       {shown.length === 0 ? <p className="muted">No bookings here yet.</p> : (
         <div className="tablewrap"><table>
-          <thead><tr><th>When</th>{admin && <th>Restaurant</th>}<th>Guest</th><th>Party</th><th>Code</th><th>Payment</th><th>Status</th></tr></thead>
+          <thead><tr><th>When</th>{admin && <th>Restaurant</th>}<th>Guest</th><th>Party</th><th>Code</th><th>Order</th><th>Payment</th><th>Status</th></tr></thead>
           <tbody>{shown.map((b) => (
             <tr key={b.code}>
               <td data-label="When">{fmt(b.time)}</td>{admin && <td data-label="Restaurant">{b.restaurant}</td>}
               <td data-label="Guest">{b.name}<br /><a href={`tel:${b.phone}`}>{b.phone}</a></td>
               <td data-label="Party">{b.guests}</td><td data-label="Code"><code>{b.code}</code></td>
+              <td data-label="Order">{b.items?.length
+                ? <>{b.items.map((i) => <div key={i.itemId}>{i.qty} × {i.name}</div>)}<span className="muted small">Food Rs {b.orderTotal}</span></>
+                : <span className="muted">Table only</span>}</td>
               <td data-label="Payment">{b.hasProof
                 ? <button className="chip" onClick={() => setViewing(b)}>View screenshot</button>
                 : <span className="muted">None yet</span>}</td>

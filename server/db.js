@@ -75,6 +75,10 @@ const SCHEMA = [
   // Screenshots live in their own table so booking lists never load the image bytes.
   `CREATE TABLE IF NOT EXISTS proofs (
      code text PRIMARY KEY REFERENCES reservations(code) ON DELETE CASCADE, type text NOT NULL, data bytea NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS reservation_items (
+     id serial PRIMARY KEY, code text NOT NULL REFERENCES reservations(code) ON DELETE CASCADE,
+     item_id text NOT NULL, name text NOT NULL, price int NOT NULL, qty int NOT NULL CHECK (qty BETWEEN 1 AND 20))`,
+  `CREATE INDEX IF NOT EXISTS reservation_items_code ON reservation_items(code)`,
   `CREATE TABLE IF NOT EXISTS ratings (
      user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
      item_id text NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
