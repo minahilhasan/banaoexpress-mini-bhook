@@ -46,12 +46,26 @@ function App() {
   const sorted = [...(results ?? [])].sort(order[sort]);
 
   if (showSplash) {
-    return (
-      <div className="splash-screen">
-        <h1>Bhook</h1>
+  return (
+    <div className="splash-screen">
+      <div className="splash-content">
+        <div className="splash-logo">
+          Bhook<span>!</span>
+        </div>
+
+        <div className="splash-line"></div>
+
+        <p>Your cravings, your choices.</p>
+
+        <div className="splash-loader">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
       </div>
-    );
-  }
+    </div>
+  );
+}
 
   return (
     <>
