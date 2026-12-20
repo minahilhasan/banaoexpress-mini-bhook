@@ -20,7 +20,7 @@ function App() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowSplash(false);
-    }, 15000);
+    }, 5000);
 
     return () => clearTimeout(timer);
   }, []);
@@ -54,6 +54,7 @@ function App() {
   const sorted = [...(results ?? [])].sort(order[sort]);
 
   return (
+    <>
     <main>
       <header>
         <div className="toprow"><span className="brand">Bhook!</span><a href="#/account">My bookings</a></div>
@@ -101,6 +102,7 @@ function App() {
       )}
       <footer><a href="#/panel">Restaurant or admin login</a></footer>
     </main>
+    </>
   );
 }
 
