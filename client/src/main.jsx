@@ -15,6 +15,23 @@ async function api(url, options) {
 }
 
 function App() {
+   const [showSplash, setShowSplash] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setShowSplash(false);
+    }, 15000);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (showSplash) {
+    return (
+      <div className="splash-screen">
+        <h1>Bhook</h1>
+      </div>
+    );
+  }
   const [q, setQ] = useState("");
   const [results, setResults] = useState(null);
   const [sort, setSort] = useState("price");
