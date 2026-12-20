@@ -33,14 +33,18 @@ app.get("/api/search", async (req, res) => {
   if (budget) { max = Math.min(max, Number(budget[1].replaceAll(",", ""))); text = text.slice(0, budget.index); }
   if (!text) return res.json([]);
   const rows = await q(
-    `SELECT m.id AS "itemId", m.name AS item, m.price, r.id AS "restaurantId", r.name AS restaurant, r.area, r.rating, r.lat, r.lng,
+    `SELECT m.id AS "itemId", m.name AS item, m.category, m.price, r.id AS "restaurantId", r.name AS restaurant, r.area, r.rating, r.lat, r.lng,
             ROUND(AVG(x.stars)::numeric, 1)::float8 AS "itemRating", COUNT(x.stars)::int AS "itemRatings"
      FROM menu_items m JOIN restaurants r ON r.id = m.restaurant_id LEFT JOIN ratings x ON x.item_id = m.id
-     WHERE NOT r.hidden AND lower(m.name) LIKE $1 AND m.price <= $2
+     WHERE NOT r.hidden AND (lower(m.name) LIKE $1 OR lower(m.category) LIKE $1) AND m.price <= $2
      GROUP BY m.id, r.id ORDER BY r.id, m.seq`,
     [`%${text.replace(/[\\%_]/g, "\\$&")}%`, Number.isFinite(max) ? Math.min(max, 2147483647) : 2147483647]);
   res.json(rows.map(({ lat, lng, ...x }) => ({ ...x, mapUrl: mapUrl({ lat, lng }) })));
 });
+
+app.get("/api/categories", async (req, res) => res.json(await q(
+  `SELECT min(m.category) AS name, count(*)::int AS dishes FROM menu_items m JOIN restaurants r ON r.id = m.restaurant_id
+   WHERE NOT r.hidden GROUP BY lower(m.category) ORDER BY dishes DESC, name LIMIT 24`)));
 
 app.get("/api/restaurants/:id", async (req, res) => {
   const id = rid(req.params.id);
@@ -253,7 +257,8 @@ const menuItem = (b) => {
 
 app.get("/api/panel/restaurants", panel, async (req, res) => {
   const only = req.user.role === "admin" ? null : req.user.restaurantId;
-  res.json(await q(`SELECT ${R}, (SELECT count(*)::int FROM menu_items WHERE restaurant_id = r.id) AS items
+  res.json(await q(`SELECT ${R}, (SELECT count(*)::int FROM menu_items WHERE restaurant_id = r.id) AS items,
+                           (SELECT count(*)::int FROM users WHERE restaurant_id = r.id AND role = 'manager') AS managers
                     FROM restaurants r WHERE ($1::int IS NULL OR id = $1) ORDER BY id`, [only]));
 });
 app.get("/api/panel/restaurants/:id", panel, owned, async (req, res) => res.json({ ...req.r, menu: await menuOf(req.r.id) }));
@@ -311,6 +316,7 @@ app.get("/api/panel/reservations/:code/proof", panel, theirs, (req, res) => send
 
 const FROM = { confirmed: ["proof_submitted"], rejected: ["proof_submitted"], completed: ["confirmed"], cancelled: [...OPEN, "confirmed"] };
 app.patch("/api/panel/reservations/:code", panel, theirs, async (req, res) => {
+    if (req.user.role !== "manager") return bad(res, "Only the restaurant's manager can change a booking.", 403);
   const { status, reason } = req.body ?? {};
   if (!FROM[status]) return bad(res, "Unknown status.");
   if (reason != null && (typeof reason !== "string" || reason.length > 200)) return bad(res, "Reason must be under 200 characters.");
@@ -339,11 +345,20 @@ app.get("/api/admin/stats", admin, async (req, res) => res.json(await one(
 
 app.post("/api/admin/restaurants", admin, async (req, res) => {
   const b = req.body ?? {};
+  const email = String(b.managerEmail ?? "").trim().toLowerCase();
   if (!str(b.name, 80) || !str(b.area, 60) || !num(b.lat, -90, 90) || !num(b.lng, -180, 180) || (b.rating != null && !num(b.rating, 0, 5)))
     return bad(res, "Name, area, valid coordinates and (optional) rating 0-5 are needed.");
-  res.status(201).json(await one(
-    `INSERT INTO restaurants(name, area, rating, lat, lng, hidden) VALUES($1,$2,$3,$4,$5,true) RETURNING ${R}`,
-    [b.name.trim(), b.area.trim(), b.rating ?? null, b.lat, b.lng]));
+  if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 120) return bad(res, "Every restaurant needs a manager. Enter the manager's email.");
+  if (await one(`SELECT 1 AS ok FROM users WHERE email = $1`, [email])) return bad(res, "That email already has an account. Use a different email for this manager.", 409);
+  const password = newPassword();
+  const restaurant = await transaction(async (t) => {
+    const [r] = await t(`INSERT INTO restaurants(name, area, rating, lat, lng, hidden) VALUES($1,$2,$3,$4,$5,true) RETURNING ${R}`,
+      [b.name.trim(), b.area.trim(), b.rating ?? null, b.lat, b.lng]);
+    await t(`INSERT INTO users(id, email, role, hash, restaurant_id) VALUES($1,$2,'manager',$3,$4)`,
+      [`u-${randomUUID().slice(0, 8)}`, email, hash(password), r.id]);
+    return r;
+  });
+  res.status(201).json({ ...restaurant, manager: { email, password } });
 });
 app.delete("/api/admin/restaurants/:id", admin, async (req, res) => {
   const id = rid(req.params.id);

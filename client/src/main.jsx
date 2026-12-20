@@ -15,21 +15,20 @@ async function api(url, options) {
   return data;
 }
 
-// Bookings can start 5 minutes from now. datetime-local wants "YYYY-MM-DDTHH:mm" in local time.
 const pad = (n) => String(n).padStart(2, "0");
 const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const earliest = () => toLocalInput(new Date(Math.ceil((Date.now() + 5 * 60e3) / 60e3) * 60e3));
 
 function App({ route }) {
-  const [showSplash, setShowSplash] = useState(true);
-  
-    useEffect(() => {
-      const timer = setTimeout(() => {
-        setShowSplash(false);
-      }, 2000);
-  
-      return () => clearTimeout(timer);
-    }, []);
+   const [showSplash, setShowSplash] = useState(true);
+    
+      useEffect(() => {
+        const timer = setTimeout(() => {
+          setShowSplash(false);
+        }, 2000);
+    
+        return () => clearTimeout(timer);
+      }, []);
   const { parts, params } = route;
   const term = parts[0] === "search" ? params.get("q") ?? "" : "";
   const max = params.get("max") ?? "";
@@ -43,12 +42,14 @@ function App({ route }) {
   const [sort, setSort] = useState("price");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [cats, setCats] = useState([]);
   const cache = useRef({});
+  useEffect(() => { api("/api/categories").then(setCats).catch(() => {}); }, []);
 
   useEffect(() => { setQ(term); }, [term]);
 
   useEffect(() => {
-    if (view !== "search") return;
+    if (view !== "search") { setLoading(false); return; }
     const key = `${term}|${max}`;
     let dead = false;
     setError(""); setResults(cache.current[key] ?? null); setLoading(!cache.current[key]);
@@ -56,7 +57,7 @@ function App({ route }) {
       .then((r) => { cache.current[key] = r; if (!dead) setResults(r); })
       .catch(() => !dead && setError("Something went wrong. Is the server running?"))
       .finally(() => !dead && setLoading(false));
-    return () => { dead = true; };
+    return () => { dead = true; setLoading(false); };
   }, [view, term, max]);
 
   useEffect(() => {
@@ -78,27 +79,7 @@ function App({ route }) {
     rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0),
   };
   const sorted = [...(results ?? [])].sort(order[sort]);
-if (showSplash) {
-  return (
-    <div className="splash-screen">
-      <div className="splash-content">
-        <div className="splash-logo">
-          Bhook<span>!</span>
-        </div>
-
-        <div className="splash-line"></div>
-
-        <p>Your cravings, our tables.</p>
-
-        <div className="splash-loader">
-          <span></span>
-          <span></span>
-          <span></span>
-        </div>
-      </div>
-    </div>
-  );
-}if (showSplash) {
+  if (showSplash) {
   return (
     <div className="splash-screen">
       <div className="splash-content">
@@ -146,9 +127,15 @@ if (showSplash) {
             <>
               <h2>Popular dishes</h2>
               <div className="tiles">{["Biryani", "Burger", "Pizza", "Karahi", "Fries", "Kheer"].map((t) => <button key={t} onClick={() => search(t)}>{t}<span aria-hidden="true">→</span></button>)}</div>
+              {cats.length > 0 && (
+                <>
+                  <h2>Browse by category</h2>
+                  <div className="budgets">{cats.map((c) => <button key={c.name} className="chip" onClick={() => search(c.name)}>{c.name}</button>)}</div>
+                </>
+              )}
             </>
           )}
-          {loading && <p role="status">Finding places…</p>}
+          {view === "search" && loading && <p role="status">Finding places…</p>}
           {view === "search" && results?.length === 0 && <p>Nothing matched. Try another dish or a higher budget.</p>}
           {sorted.length > 0 && (
             <label>Sort by <select value={sort} onChange={(e) => setSort(e.target.value)}>
@@ -158,7 +145,7 @@ if (showSplash) {
           {view === "search" && sorted.map((x) => (
             <article key={x.itemId}>
               <div className="info">
-                <h3>{x.item}</h3>
+                <h3>{x.item}{x.category && <small className="muted"> · {x.category}</small>}</h3>
                 <p>{x.restaurant}, {x.area}</p>
                 <p className="muted">
                   {x.rating ? `Restaurant ★ ${x.rating}` : "New restaurant"} · {x.itemRatings ? `Dish ★ ${x.itemRating} (${x.itemRatings})` : "Dish not rated yet"} · <a href={x.mapUrl} target="_blank" rel="noreferrer">Google Maps</a>
@@ -217,21 +204,11 @@ function Restaurant({ r }) {
       <BackButton />
       <h2>{r.name}</h2>
       <p className="muted">{r.area} · {r.rating ? `★ ${r.rating}` : "New"} · <a href={r.mapUrl} target="_blank" rel="noreferrer">Google Maps</a></p>
-      {canOrder && <p className="muted">Want your food ready when you arrive? Tap + on the dishes you would like. It is optional.</p>}
       {[...new Set(r.menu.map((m) => m.category))].map((c) => (
         <div key={c}><h3>{c}</h3><ul>{r.menu.filter((m) => m.category === c).map((m) => (
           <li key={m.id}>
             <span>{m.name} {m.ratings > 0 && <small className="muted">★ {m.rating} ({m.ratings})</small>}</span>
-            <span className="priceqty">
-              Rs {m.price}
-              {canOrder && (
-                <span className="stepper">
-                  <button type="button" aria-label={`Remove one ${m.name}`} disabled={!cart[m.id]} onClick={() => setQty(m.id, (cart[m.id] ?? 0) - 1)}>−</button>
-                  <output aria-label={`${m.name} quantity`}>{cart[m.id] ?? 0}</output>
-                  <button type="button" aria-label={`Add one ${m.name}`} onClick={() => setQty(m.id, (cart[m.id] ?? 0) + 1)}>+</button>
-                </span>
-              )}
-            </span>
+            <span>Rs {m.price}</span>
           </li>
         ))}</ul></div>
       ))}
@@ -247,6 +224,23 @@ function Restaurant({ r }) {
           </>
         ) : (
           <>
+            <div className="picker">
+              <h3>Add food to your booking <small className="muted">(optional)</small></h3>
+              {[...new Set(r.menu.map((m) => m.category))].map((c) => (
+                <div key={c}><h4>{c}</h4><ul>{r.menu.filter((m) => m.category === c).map((m) => (
+                  <li key={m.id}>
+                    <span>{m.name}</span>
+                    <span className="priceqty">Rs {m.price}
+                      <span className="stepper">
+                        <button type="button" aria-label={`Remove one ${m.name}`} disabled={!cart[m.id]} onClick={() => setQty(m.id, (cart[m.id] ?? 0) - 1)}>−</button>
+                        <output aria-label={`${m.name} quantity`}>{cart[m.id] ?? 0}</output>
+                        <button type="button" aria-label={`Add one ${m.name}`} onClick={() => setQty(m.id, (cart[m.id] ?? 0) + 1)}>+</button>
+                      </span>
+                    </span>
+                  </li>
+                ))}</ul></div>
+              ))}
+            </div>
             {chosen.length > 0 ? (
               <div className="order">
                 <h4>Your pre-order</h4>
@@ -254,7 +248,7 @@ function Restaurant({ r }) {
                 <p className="muted">Food total Rs {total}. You pay for the food at the restaurant, and your Rs {r.deposit} deposit comes off it.
                   {" "}<button type="button" className="link" onClick={() => setCart({})}>Clear order</button></p>
               </div>
-            ) : <p className="muted">Just the table? Fill in the form below. To also order food, tap + on a dish above.</p>}
+            ) : <p className="muted">Just the table? Fill in the form below. To also order food, tap + on a dish in the list above.</p>}
             {!ready ? null : !user ? (
               <>
                 <p className="muted">Create a free account to reserve a table and track your booking.</p>
@@ -264,7 +258,7 @@ function Restaurant({ r }) {
               <form className="book" onSubmit={reserve}>
                 <p className="muted">Booking as {user.name} · <button type="button" className="link" onClick={signOut}>Not you?</button></p>
                 <label>Phone<input name="phone" type="tel" pattern="\+?[0-9]{10,13}" placeholder="03001234567" required /></label>
-                <label>Date and time (from 5 minutes from now)<input name="time" type="datetime-local" min={min} required /></label>
+                <label>Date and time<input name="time" type="datetime-local" min={min} required /></label>
                 <label>Guests<input name="guests" type="number" min="1" max="20" defaultValue="2" required /></label>
                 <p className="muted">Next you will send a Rs {r.deposit} deposit by transfer and upload a screenshot. It comes off your bill.</p>
                 {error && <p className="error" role="alert">{error}</p>}

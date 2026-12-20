@@ -267,3 +267,8 @@ td .actions{margin-top:8px}
 .order h4{font:500 1.05rem Fraunces,Georgia,serif;margin:0 0 6px}
 .order ul{margin:0 0 8px}
 td .small{display:block;margin-top:2px}
+
+.picker { margin: 12px 0; }
+.picker h4 { margin: 14px 0 4px; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #5d6b62); }
+.picker ul { list-style: none; padding: 0; margin: 0; }
+.picker li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,.08); }

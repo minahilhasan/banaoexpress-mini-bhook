@@ -143,6 +143,7 @@ function Bookings({ admin }) {
         ))}
       </div>
       {err && <p className="error" role="alert">{err}</p>}
+      {admin && <p className="muted">You can see every booking here. Only each restaurant's manager can confirm, reject or change a booking.</p>}
       {shown.length === 0 ? <p className="muted">No bookings here yet.</p> : (
         <div className="tablewrap"><table>
           <thead><tr><th>When</th>{admin && <th>Restaurant</th>}<th>Guest</th><th>Party</th><th>Code</th><th>Order</th><th>Payment</th><th>Status</th></tr></thead>
@@ -161,12 +162,12 @@ function Bookings({ admin }) {
                 <span className={`badge ${b.status}`}>{LABEL[b.status]}</span>
                 {b.status === "rejected" && b.rejectReason && <p className="muted small">{b.rejectReason}</p>}
                 <div className="actions">
-                  {b.status === "proof_submitted" && <>
+                  {!admin && b.status === "proof_submitted" && <>
                     <button onClick={() => set(b.code, "confirmed")}>Confirm payment</button>
                     <button className="ghost" onClick={() => reject(b)}>Reject</button>
                   </>}
-                  {b.status === "confirmed" && <button onClick={() => set(b.code, "completed")}>Mark completed</button>}
-                  {["awaiting_payment", "rejected", "confirmed"].includes(b.status) && <button className="ghost" onClick={() => cancel(b)}>Cancel</button>}
+                  {!admin && b.status === "confirmed" &&  <button onClick={() => set(b.code, "completed")}>Mark completed</button>}
+                  {!admin && ["awaiting_payment", "rejected", "confirmed"].includes(b.status) && <button className="ghost" onClick={() => cancel(b)}>Cancel</button>}
                 </div>
               </td>
             </tr>))}
@@ -177,7 +178,7 @@ function Bookings({ admin }) {
         <Modal title={`Payment from ${viewing.name}`} onClose={() => setViewing(null)}>
           <ProofImage url={`/api/panel/reservations/${viewing.code}/proof`} tokenKey={KEY} version={viewing.proofAt} />
           <p className="muted">Uploaded {fmt(viewing.proofAt)}. Check the amount (Rs {viewing.deposit}) and sender in your own account before confirming. Screenshots can be faked.</p>
-          {viewing.status === "proof_submitted" && (
+          {!admin && viewing.status === "proof_submitted" && (
             <div className="actions">
               <button onClick={() => { set(viewing.code, "confirmed"); setViewing(null); }}>Confirm payment</button>
               <button className="ghost" onClick={() => { const b = viewing; setViewing(null); reject(b); }}>Reject</button>
@@ -284,16 +285,24 @@ function RestaurantForm({ id, admin }) {
 function Restaurants() {
   const [list, load, error] = useLoad("/api/panel/restaurants");
   const [editing, setEditing] = useState(null);
+    const [secret, setSecret] = useState(null);
+  const secretNote = secret && (
+    <p className="ok" role="status">Manager account created for <strong>{secret.restaurant}</strong>:<br />
+      Email <code>{secret.email}</code> · Password <code>{secret.password}</code><br />
+      Copy it now and send it privately. It will not be shown again. <button type="button" className="link" onClick={() => setSecret(null)}>Dismiss</button></p>
+  );
   const [err, setErr] = useState("");
   if (editing) return (<>
     <button className="chip" onClick={() => { setEditing(null); load(); }}>← All restaurants</button>
+    {secretNote}
     <RestaurantForm id={editing} admin /><MenuEditor id={editing} />
   </>);
   if (!list) return <p className="muted">{error || "Loading…"}</p>;
-  async function add(e) {
+   async function add(e) {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); setErr("");
     try {
-      const r = await call("/api/admin/restaurants", { method: "POST", body: { name: f.name, area: f.area, lat: Number(f.lat), lng: Number(f.lng), rating: f.rating === "" ? null : Number(f.rating) } });
+      const r = await call("/api/admin/restaurants", { method: "POST", body: { name: f.name, area: f.area, lat: Number(f.lat), lng: Number(f.lng), rating: f.rating === "" ? null : Number(f.rating), managerEmail: f.managerEmail } });
+      setSecret({ restaurant: r.name, ...r.manager });
       setEditing(r.id);
     } catch (e2) { setErr(e2.message); }
   }
@@ -304,10 +313,11 @@ function Restaurants() {
   return (
     <>
       <h2>Restaurants</h2>
+      {secretNote}
       {err && <p className="error">{err}</p>}
       {list.map((r) => (
         <div className="listrow" key={r.id}>
-          <div><strong>{r.name}</strong><p className="muted">{r.area} · {r.items} items · {r.hidden ? "Hidden" : "Live"}</p></div>
+          <div><strong>{r.name}</strong><p className="muted">{r.area} · {r.items} items · {r.hidden ? "Hidden" : "Live"}{r.managers === 0 && " · No manager yet"}</p></div>
           <div className="actions"><button onClick={() => setEditing(r.id)}>Manage</button><button className="ghost" onClick={() => remove(r)}>Delete</button></div>
         </div>
       ))}
@@ -318,6 +328,9 @@ function Restaurants() {
         <label>Area<input name="area" required /></label>
         <div className="two"><label>Latitude<input name="lat" type="number" step="any" required /></label><label>Longitude<input name="lng" type="number" step="any" required /></label></div>
         <label>Rating (optional)<input name="rating" type="number" step="0.1" min="0" max="5" /></label>
+        <label>Manager email<input name="managerEmail" type="email" placeholder="owner@restaurant.com" required /></label>
+        <p className="muted">A manager login is created with the restaurant. Its password is shown once.</p>
+        <button>Create restaurant and manager</button>
         <button>Create and add menu</button>
       </form>
     </>
