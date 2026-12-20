@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Panel from "./Panel.jsx";
 import Account, { AuthForm, OrderList, PaymentBox, call, useCustomer } from "./Account.jsx";
-import { BackButton, go, parseRoute, useHash } from "./nav.jsx";
+import { BackButton,BackToHome,go, parseRoute, useHash } from "./nav.jsx";
 import { createRoot } from "react-dom/client";
 import "@fontsource/fraunces/500.css";
 import "@fontsource/inter/400.css";
@@ -122,17 +122,11 @@ function App({ route }) {
         place ? <Restaurant key={place.id} r={place} /> : !error && <p role="status">Loading…</p>
       ) : (
         <>
-          {view === "search" && <div><BackButton /></div>}
+          {view === "search" && <div><BackButton /><BackToHome /></div>}
           {view === "home" && (
             <>
               <h2>Popular dishes</h2>
               <div className="tiles">{["Biryani", "Burger", "Pizza", "Karahi", "Fries", "Kheer"].map((t) => <button key={t} onClick={() => search(t)}>{t}<span aria-hidden="true">→</span></button>)}</div>
-              {/* {cats.length > 0 && (
-                <>
-                  <h2>Browse by category</h2>
-                  <div className="budgets">{cats.map((c) => <button key={c.name} className="chip" onClick={() => search(c.name)}>{c.name}</button>)}</div>
-                </>
-              )} */}
             </>
           )}
           {view === "search" && loading && <p role="status">Finding places…</p>}

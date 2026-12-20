@@ -38,3 +38,15 @@ export function BackButton({ fallback = "#/" }) {
     <button type="button" className="chip" onClick={() => (stack.length > 1 ? history.back() : go(fallback))}>← Back</button>
   );
 }
+
+export function BackToHome() {
+  return (
+    <button
+      type="button"
+      className="chip"
+      onClick={() => go("#/")}
+    >
+      ⌂ Back to Home
+    </button>
+  );
+}
