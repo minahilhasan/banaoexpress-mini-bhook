@@ -20,18 +20,10 @@ function App() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowSplash(false);
-    }, 5000);
+    }, 2000);
 
     return () => clearTimeout(timer);
   }, []);
-
-  if (showSplash) {
-    return (
-      <div className="splash-screen">
-        <h1>Bhook</h1>
-      </div>
-    );
-  }
   const [q, setQ] = useState("");
   const [results, setResults] = useState(null);
   const [sort, setSort] = useState("price");
@@ -52,6 +44,14 @@ function App() {
     rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0),
   };
   const sorted = [...(results ?? [])].sort(order[sort]);
+
+  if (showSplash) {
+    return (
+      <div className="splash-screen">
+        <h1>Bhook</h1>
+      </div>
+    );
+  }
 
   return (
     <>
