@@ -331,7 +331,6 @@ function Restaurants() {
         <label>Manager email<input name="managerEmail" type="email" placeholder="owner@restaurant.com" required /></label>
         <p className="muted">A manager login is created with the restaurant. Its password is shown once.</p>
         <button>Create restaurant and manager</button>
-        <button>Create and add menu</button>
       </form>
     </>
   );

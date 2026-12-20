@@ -112,7 +112,7 @@ function App({ route }) {
         <button>Search</button>
       </form>
       <div className="budgets">
-        {[["", "Any price"], ["300", "Under Rs 300"], ["500", "Under Rs 500"], ["1000", "Under Rs 1000"]].map(([v, label]) => (
+        {[["", "Any price"], ["1000", "Under Rs 1000"], ["2000", "Under Rs 2000"], ["3000", "Under Rs 3000"]].map(([v, label]) => (
           <button key={label} className="chip" aria-pressed={activeMax === v}
             onClick={() => (view === "search" ? search(term, v) : q.trim() ? search(q.trim(), v) : setHomeMax(v))}>{label}</button>
         ))}
@@ -127,12 +127,12 @@ function App({ route }) {
             <>
               <h2>Popular dishes</h2>
               <div className="tiles">{["Biryani", "Burger", "Pizza", "Karahi", "Fries", "Kheer"].map((t) => <button key={t} onClick={() => search(t)}>{t}<span aria-hidden="true">→</span></button>)}</div>
-              {cats.length > 0 && (
+              {/* {cats.length > 0 && (
                 <>
                   <h2>Browse by category</h2>
                   <div className="budgets">{cats.map((c) => <button key={c.name} className="chip" onClick={() => search(c.name)}>{c.name}</button>)}</div>
                 </>
-              )}
+              )} */}
             </>
           )}
           {view === "search" && loading && <p role="status">Finding places…</p>}
