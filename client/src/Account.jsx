@@ -82,7 +82,7 @@ export function PaymentBox({ b, onChange }) {
   function pick(e) {
     const f = e.target.files[0]; setError("");
     if (f && !["image/png", "image/jpeg", "image/webp"].includes(f.type)) { setError("Choose a PNG, JPG or WebP screenshot."); return setFile(null); }
-    if (f && f.size > 5 * 1024 * 1024) { setError("That image is over 5 MB."); return setFile(null); }
+    if (f && f.size > 4 * 1024 * 1024) { setError("That image is over 4 MB."); return setFile(null); }
     setFile(f ?? null);
   }
   async function send(e) {
@@ -175,7 +175,7 @@ export default function Account() {
   if (!ready) return <div className="panel"><p className="muted">Loading…</p></div>;
   if (!user) return (
     <div className="panel narrow">
-      <p className="brand">Bhook!</p>
+      <p className="brand">FoodFinder</p>
       <h1>Your account</h1>
       <p className="muted">Sign in to track your bookings and rate dishes.</p>
       <AuthForm onAuth={signIn} />
@@ -185,7 +185,7 @@ export default function Account() {
   return (
     <div className="panel">
       <div className="bar">
-        <span className="brand">Bhook! <small>My bookings</small></span>
+        <span className="brand">FoodFinder <small>My bookings</small></span>
         <span className="muted">{user.name} · <button className="link" onClick={signOut}>Sign out</button> · <a href="#/">Find food</a></span>
       </div>
       <h2>My bookings</h2>

@@ -39,7 +39,7 @@ function App() {
   return (
     <main>
       <header>
-        <div className="toprow"><span className="brand">Bhook!</span><a href="#/account">My bookings</a></div>
+        <div className="toprow"><span className="brand">FoodFinder</span><a href="#/account">My bookings</a></div>
         <h1>Find the dish.<br />Then choose the table.</h1>
         <p>Compare prices and ratings for what you want to eat, and reserve your spot.</p>
       </header>

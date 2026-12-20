@@ -1,1 +1,22 @@
-{"name":"foodfinder","private":true,"scripts":{"setup":"npm i --prefix server && npm i --prefix client","build":"npm run build --prefix client","start":"node server/index.js"}}
+{
+  "name": "foodfinder",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "setup": "npm install && npm install --prefix client",
+    "build": "npm run build --prefix client",
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "import-json": "node server/import-json.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  }
+}
