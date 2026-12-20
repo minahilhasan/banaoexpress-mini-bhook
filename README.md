@@ -1,4 +1,4 @@
-# FoodFinder
+# Bhook!
 Search a dish, compare restaurants, reserve a table with a deposit paid by transfer (screenshot verified by the restaurant).
 
 ## Run it on your laptop

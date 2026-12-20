@@ -39,7 +39,7 @@ function App() {
   return (
     <main>
       <header>
-        <div className="toprow"><span className="brand">FoodFinder</span><a href="#/account">My bookings</a></div>
+        <div className="toprow"><span className="brand">Bhook!</span><a href="#/account">My bookings</a></div>
         <h1>Find the dish.<br />Then choose the table.</h1>
         <p>Compare prices and ratings for what you want to eat, and reserve your spot.</p>
       </header>
@@ -48,7 +48,7 @@ function App() {
         <button>Search</button>
       </form>
       <div className="budgets">
-        {[["", "Any price"], ["300", "Under Rs 300"], ["500", "Under Rs 500"], ["1000", "Under Rs 1000"]].map(([v, label]) => (
+        {[["", "Any price"], ["1000", "Under Rs 1000"], ["2000", "Under Rs 2000"], ["2500", "Under Rs 2500"]].map(([v, label]) => (
           <button key={label} className="chip" aria-pressed={max === v} onClick={() => (q ? search(q, v) : setMax(v))}>{label}</button>
         ))}
       </div>
