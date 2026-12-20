@@ -46,7 +46,7 @@ export default function Panel() {
   return (
     <div className="panel">
       <div className="bar">
-        <span className="brand">FoodFinder <small>{admin ? "Admin" : "Restaurant"}</small></span>
+        <span className="brand">Bhook! <small>{admin ? "Admin" : "Restaurant"}</small></span>
         <span className="muted">{user.email} · <button className="link" onClick={logout}>Sign out</button> · <a href="#/">View site</a></span>
       </div>
       <nav role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={t === current} onClick={() => setTab(t)}>{t}</button>)}</nav>
@@ -74,7 +74,7 @@ function Login({ onLogin }) {
   }
   return (
     <div className="panel narrow">
-      <p className="brand">FoodFinder</p>
+      <p className="brand">Bhook!</p>
       <h1>Sign in</h1>
       <p className="muted">For restaurant managers and administrators.</p>
       <form className="book" onSubmit={submit}>

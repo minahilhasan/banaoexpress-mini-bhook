@@ -175,7 +175,7 @@ export default function Account() {
   if (!ready) return <div className="panel"><p className="muted">Loading…</p></div>;
   if (!user) return (
     <div className="panel narrow">
-      <p className="brand">FoodFinder</p>
+      <p className="brand">Bhook!</p>
       <h1>Your account</h1>
       <p className="muted">Sign in to track your bookings and rate dishes.</p>
       <AuthForm onAuth={signIn} />
@@ -185,7 +185,7 @@ export default function Account() {
   return (
     <div className="panel">
       <div className="bar">
-        <span className="brand">FoodFinder <small>My bookings</small></span>
+        <span className="brand">Bhook! <small>My bookings</small></span>
         <span className="muted">{user.name} · <button className="link" onClick={signOut}>Sign out</button> · <a href="#/">Find food</a></span>
       </div>
       <h2>My bookings</h2>
