@@ -122,7 +122,17 @@ function App({ route }) {
         place ? <Restaurant key={place.id} r={place} /> : !error && <p role="status">Loading…</p>
       ) : (
         <>
-          {view === "search" && <div><BackButton /><BackToHome /></div>}
+          {view === "search" && (
+            <div style={{
+              display: "flex",
+              gap: "12px",
+              marginTop: "20px",
+              marginBottom: "15px"
+            }}>
+              <BackButton />
+              <BackToHome />
+            </div>
+          )}
           {view === "home" && (
             <>
               <h2>Popular dishes</h2>
